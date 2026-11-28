@@ -69,7 +69,7 @@
 const STORE_NAME = "EDUMAS";                       // Nombre de la tienda
 const WA_NUMBER  = "51906374687";                  // WhatsApp (código de país + número, sin + ni espacios)
 const LOGO_URL   = "fotos/logo.jpg";               // Logotipo (si falla, se muestra un logo de texto)
-const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTkCi75W9p7Y4RpfzKvw_qjZhaqnIFTiEwv2Vfcp5AlsTKgc1FKMHiqOBi65l35cqB48cpr3i2Ollul/pub?output=csv";
+const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5qoLswHgErda-hp3p4sKvYqYDWqxPNb9y-MJ6QTZqO7p6ZRY_kIAO5Mjx5Nn1tmn9jSZ8mqFwPgEE/pub?output=csv";
 
 /* --------------------------------------------------------------------------
    CÓMO LLENAR GOOGLE SHEETS  (primera fila = encabezados, en minúsculas):
@@ -225,7 +225,6 @@ function setMod(k){ S.mod=k; S.sub='todo'; S.q=''; $('#q').value=''; render(); }
    ========================================================================== */
 function openP(slug, push=true){
   const p=P.find(x=>x.slug===slug); if(!p) return;
-  // Atajo: si solo hay una variante (ej. "Única") se selecciona sola
   M={p, i:0, z:1, sel:p.tallas.length===1?p.tallas[0].label:null, warn:false};
   if(push) history.replaceState(null,'','?ver='+slug);
   drawM();
@@ -272,12 +271,12 @@ function mImg(d){ const n=Math.max(1,M.p.imagenes.length); M.i=(M.i+d+n)%n; M.z=
 function mZoom(d){ M.z=Math.min(3,Math.max(1,M.z+d)); drawM(); }
 function closeAll(){
   $('#modal').classList.add('hidden'); $('#modal').innerHTML=''; document.body.style.overflow='';
-  M=null; history.replaceState(null,'',location.pathname);   // limpia ?ver=
+  M=null; history.replaceState(null,'',location.pathname);
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#modal').classList.contains('hidden')) closeAll(); });
 
 /* ==========================================================================
-   6. CARRITO UNIFICADO (persistente en localStorage)
+   6. CARRITO UNIFICADO Y ENVÍO CON EMOJIS A WHATSAPP
    ========================================================================== */
 const CART_KEY='edumas_cart_v1';
 function loadCart(){ try{ CART=JSON.parse(localStorage.getItem(CART_KEY)||'[]')||[] }catch(e){ CART=[] } }
@@ -341,11 +340,43 @@ function qty(i,d){
   CART[i].qty+=d; if(CART[i].qty<=0) CART.splice(i,1);
   saveCart(); openCart();
 }
+
 function sendWA(){
   if(!F.zona.trim()||!F.nombre.trim()||!F.cel.trim()){ toast('Completa zona, nombre y celular'); return; }
-  const lines=CART.map(x=>`${x.qty}x ${x.nombre} (${x.mod==='calzado'?'Talla':'Opción'}: ${x.variante}) - ${money(x.precio*x.qty)}`);
-  const msg=`Hola ${STORE_NAME}, quiero hacer este pedido:\n\n${lines.join('\n')}\n\nTotal: ${money(cartTotal())}\n\nEntrega en Huamanga\nZona/Barrio/Referencia: ${F.zona.trim()}\nNombre: ${F.nombre.trim()}\nCelular: ${F.cel.trim()}`;
-  window.open(`https://api.whatsapp.com/send/?phone=${WA_NUMBER}&text=${encodeURIComponent(msg)}`,'_blank');
+  const E = {
+    bag:   "\u{1F6CD}\u{FE0F}", // 🛍️
+    shoe:  "\u{1F45F}",         // 👟
+    spark: "\u{2728}",          // ✨
+    money: "\u{1F4B0}",         // 💰
+    pin:   "\u{1F4CD}",         // 📍
+    user:  "\u{1F464}",         // 👤
+    phone: "\u{1F4F1}",         // 📱
+    home:  "\u{1F3E0}"          // 🏠
+  };
+
+  const lines = CART.map(x => {
+    const icon = x.mod === 'calzado' ? E.shoe : E.spark;
+    const tag  = x.mod === 'calzado' ? 'Talla' : 'Opción';
+    return `${icon} *${x.qty}x ${x.nombre.toUpperCase()}* (${tag}: ${x.variante}) — ${money(x.precio * x.qty)}`;
+  });
+
+  const msg = [
+    `${E.bag} *NUEVO PEDIDO - ${STORE_NAME}*`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `*Detalle del pedido:*`,
+    lines.join('\n'),
+    ``,
+    `${E.money} *TOTAL A PAGAR: ${money(cartTotal())}*`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `${E.pin} *ENTREGA EN HUAMANGA*`,
+    `${E.user} *Cliente:* ${F.nombre.trim()}`,
+    `${E.phone} *Celular:* ${F.cel.trim()}`,
+    `${E.home} *Zona / Ref:* ${F.zona.trim()}`,
+    ``,
+    `_Hola ${STORE_NAME}, quedo atento para coordinar el pago y envío._`
+  ].join('\n');
+
+  window.open(`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
 }
 
 /* ==========================================================================
@@ -370,7 +401,7 @@ async function loadSheet(){
   const logo=$('#logo');
   logo.onerror=()=>{ logo.classList.add('hidden'); $('#logoFb').classList.remove('hidden'); };
   logo.src=LOGO_URL;
-  const waUrl=`https://api.whatsapp.com/send/?phone=${WA_NUMBER}&text=${encodeURIComponent('Hola '+STORE_NAME+', quiero más información.')}`;
+  const waUrl=`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola '+STORE_NAME+', quiero más información.')}`;
   $('#contactBtn').href=waUrl; $('#waFab').href=waUrl;
   loadCart(); render();
   const v=new URLSearchParams(location.search).get('ver');
